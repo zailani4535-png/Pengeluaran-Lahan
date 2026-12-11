@@ -131,11 +131,9 @@ actions.className="actions no-print";
   const pdfBtn=document.createElement("button");
 pdfBtn.textContent="PDF "+place;
 pdfBtn.onclick=()=>downloadLocationPDF(place);
-
 const excelBtn=document.createElement("button");
 excelBtn.textContent="Excel "+place;
 excelBtn.onclick=()=>downloadLocationExcel(place);
-
 actions.appendChild(pdfBtn);
 actions.appendChild(excelBtn);
   const wrap=document.createElement("div");wrap.className="table-wrap";const table=document.createElement("table"),thead=document.createElement("thead"),hr=document.createElement("tr");["Tanggal","Kategori","Nominal","Keterangan","Aksi"].forEach(v=>{const th=document.createElement("th");th.textContent=v;hr.appendChild(th)});thead.appendChild(hr);table.appendChild(thead);const tbody=document.createElement("tbody");
