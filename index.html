@@ -136,6 +136,7 @@ excelBtn.textContent="Excel "+place;
 excelBtn.onclick=()=>downloadLocationExcel(place);
 actions.appendChild(pdfBtn);
 actions.appendChild(excelBtn);
+  card.appendChild(actions);
   const wrap=document.createElement("div");wrap.className="table-wrap";const table=document.createElement("table"),thead=document.createElement("thead"),hr=document.createElement("tr");["Tanggal","Kategori","Nominal","Keterangan","Aksi"].forEach(v=>{const th=document.createElement("th");th.textContent=v;hr.appendChild(th)});thead.appendChild(hr);table.appendChild(thead);const tbody=document.createElement("tbody");
   items.forEach(x=>{const tr=document.createElement("tr");makeCell(tr,formatDate(x.date));makeCell(tr,x.category);makeCell(tr,rupiah(x.amount));makeCell(tr,x.note||"-");const action=makeCell(tr,"");const edit=document.createElement("button");edit.textContent="Edit";edit.className="secondary";edit.onclick=()=>editExpense(x.id);const del=document.createElement("button");del.textContent="Hapus";del.className="danger";del.style.marginLeft="5px";del.onclick=()=>deleteExpense(x.id);action.append(edit,del);tbody.appendChild(tr)});
   table.appendChild(tbody);wrap.appendChild(table);card.appendChild(wrap);const sum=document.createElement("div");sum.className="location-total";const label=document.createElement("span");label.textContent="TOTAL "+place.toUpperCase();const value=document.createElement("strong");value.textContent=rupiah(items.reduce((s,x)=>s+x.amount,0));sum.append(label,value);card.appendChild(sum);container.appendChild(card);
