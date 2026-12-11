@@ -127,6 +127,16 @@ function render(){
   const heading=document.createElement("div");heading.className="location-heading";const title=document.createElement("div");title.className="location-title";title.textContent="📍 "+place;
   const period=document.createElement("div");period.className="location-period";period.textContent=selectedMonth?new Date(selectedMonth+"-01T00:00:00").toLocaleDateString("id-ID",{month:"long",year:"numeric"}):"Semua Periode";heading.append(title,period);card.appendChild(heading);
   const actions=document.createElement("div");actions.className="actions no-print";const pdf=document.createElement("button");pdf.textContent="PDF "+place;pdf.onclick=()=>downloadLocationPDF(place);const excel=document.createElement("button");excel.textContent="Excel "+place;excel.className="secondary";excel.onclick=()=>downloadLocationExcel(place);actions.append(pdf,excel);card.appendChild(actions);
+  const pdfBtn=document.createElement("button");
+pdfBtn.textContent="PDF "+p;
+pdfBtn.onclick=()=>downloadLocationPDF(p);
+
+const excelBtn=document.createElement("button");
+excelBtn.textContent="Excel "+p;
+excelBtn.onclick=()=>downloadLocationExcel(p);
+
+actions.appendChild(pdfBtn);
+actions.appendChild(excelBtn);
   const wrap=document.createElement("div");wrap.className="table-wrap";const table=document.createElement("table"),thead=document.createElement("thead"),hr=document.createElement("tr");["Tanggal","Kategori","Nominal","Keterangan","Aksi"].forEach(v=>{const th=document.createElement("th");th.textContent=v;hr.appendChild(th)});thead.appendChild(hr);table.appendChild(thead);const tbody=document.createElement("tbody");
   items.forEach(x=>{const tr=document.createElement("tr");makeCell(tr,formatDate(x.date));makeCell(tr,x.category);makeCell(tr,rupiah(x.amount));makeCell(tr,x.note||"-");const action=makeCell(tr,"");const edit=document.createElement("button");edit.textContent="Edit";edit.className="secondary";edit.onclick=()=>editExpense(x.id);const del=document.createElement("button");del.textContent="Hapus";del.className="danger";del.style.marginLeft="5px";del.onclick=()=>deleteExpense(x.id);action.append(edit,del);tbody.appendChild(tr)});
   table.appendChild(tbody);wrap.appendChild(table);card.appendChild(wrap);const sum=document.createElement("div");sum.className="location-total";const label=document.createElement("span");label.textContent="TOTAL "+place.toUpperCase();const value=document.createElement("strong");value.textContent=rupiah(items.reduce((s,x)=>s+x.amount,0));sum.append(label,value);card.appendChild(sum);container.appendChild(card);
