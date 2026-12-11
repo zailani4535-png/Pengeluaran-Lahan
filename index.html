@@ -126,7 +126,8 @@ function render(){
   const items=filtered.filter(x=>x.place===place).sort((a,b)=>a.date.localeCompare(b.date)),card=document.createElement("div");card.className="location-card";
   const heading=document.createElement("div");heading.className="location-heading";const title=document.createElement("div");title.className="location-title";title.textContent="📍 "+place;
   const period=document.createElement("div");period.className="location-period";period.textContent=selectedMonth?new Date(selectedMonth+"-01T00:00:00").toLocaleDateString("id-ID",{month:"long",year:"numeric"}):"Semua Periode";heading.append(title,period);card.appendChild(heading);
-  const actions=document.createElement("div");actions.className="actions no-print";const pdf=document.createElement("button");pdf.textContent="PDF "+place;pdf.onclick=()=>downloadLocationPDF(place);const excel=document.createElement("button");excel.textContent="Excel "+place;excel.className="secondary";excel.onclick=()=>downloadLocationExcel(place);actions.append(pdf,excel);card.appendChild(actions);
+const actions=document.createElement("div");
+actions.className="actions no-print";  
   const pdfBtn=document.createElement("button");
 pdfBtn.textContent="PDF "+place;
 pdfBtn.onclick=()=>downloadLocationPDF(place);
