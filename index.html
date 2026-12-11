@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Manajemen Pengeluaran Lahan</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#f3f6fb;color:#1e293b}
+header{background:#123b35;color:white;padding:25px 6%}
+header h1{margin:0;font-size:25px}
+header p{margin:8px 0 0;color:#c8e5dc}
+main{max-width:1100px;margin:25px auto;padding:0 18px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:15px}
+.card,.panel{background:white;padding:20px;border-radius:13px;box-shadow:0 3px 15px #1725540c}
+.card small{color:#64748b}
+.card h2{margin:12px 0 0;color:#08785d}
+.panel{margin-top:20px}
+h3{margin-top:0}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:13px}
+label{font-size:13px;color:#475569}
+input,select{width:100%;padding:12px;margin-top:7px;border:1px solid #dbe2ea;border-radius:8px;font-size:14px}
+button{border:0;border-radius:8px;padding:12px 17px;background:#08785d;color:white;font-weight:bold;cursor:pointer}
+button:hover{opacity:.88}
+.secondary{background:#64748b}
+.danger{background:#dc3545}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:15px}
+.filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:15px}
+.filters select{max-width:220px}
+table{width:100%;border-collapse:collapse;min-width:650px}
+th,td{padding:13px 10px;text-align:left;border-bottom:1px solid #e8edf3;font-size:14px}
+th{background:#f8fafc;color:#475569}
+.table-wrap{overflow-x:auto}
+.tag{background:#e1f5ed;color:#08785d;padding:5px 9px;border-radius:20px;font-size:12px}
+.empty{text-align:center;color:#94a3b8;padding:25px}
+footer{text-align:center;padding:25px;color:#94a3b8;font-size:12px}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Manajemen Pengeluaran Lahan</h1>
+  <p>Catatan dan kontrol pengeluaran operasional lahan</p>
+</header>
+
+<main>
+  <section class="cards">
+    <div class="card">
+      <small>Total Pengeluaran</small>
+      <h2 id="total">Rp0</h2>
+    </div>
+    <div class="card">
+      <small>Jumlah Transaksi</small>
+      <h2 id="jumlah">0</h2>
+    </div>
+    <div class="card">
+      <small>Jumlah Lokasi</small>
+      <h2 id="lokasi">0</h2>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h3 id="formTitle">+ Tambah Pengeluaran</h3>
+    <form id="expenseForm">
+      <div>
+        <label>Nama Lahan / Lokasi</label>
+        <input id="place" placeholder="Contoh: Balawang" required>
+      </div>
+      <div>
+        <label>Tanggal</label>
+        <input id="date" type="date" required>
+      </div>
+      <div>
+        <label>Kategori</label>
+        <select id="category">
+          <option>Makan</option>
+          <option>Rokok</option>
+          <option>Minyak</option>
+          <option>Point</option>
+          <option>Transportasi</option>
+          <option>Lainnya</option>
+        </select>
+      </div>
+      <div>
+        <label>Nominal (Rupiah)</label>
+        <input id="amount" type="number" min="1" placeholder="Contoh: 50000" required>
+      </div>
+      <div>
+        <label>Keterangan</label>
+        <input id="note" placeholder="Catatan tambahan (opsional)">
+      </div>
+      <div class="actions">
+        <button type="submit" id="saveBtn">Simpan Pengeluaran</button>
+        <button type="button" class="secondary" onclick="resetForm()">Batal</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h3>Riwayat Pengeluaran</h3>
+    <div class="filters">
+      <select id="filterPlace" onchange="render()">
+        <option value="">Semua Lokasi</option>
+      </select>
+      <input id="filterMonth" type="month" onchange="render()">
+      <button onclick="exportCSV()">Export Excel / CSV</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Tanggal</th>
+            <th>Lokasi</th>
+            <th>Kategori</th>
+            <th>Nominal</th>
+            <th>Keterangan</th>
+            <th>Aksi</th>
+          </tr>
+        </thead>
+        <tbody id="transactionList"></tbody>
+      </table>
+    </div>
+    <div id="empty" class="empty">Belum ada transaksi pengeluaran.</div>
+  </section>
+</main>
+
+<footer>Manajemen Pengeluaran Lahan © 2026</footer>
+
+<script>
+let expenses = JSON.parse(localStorage.getItem("pengeluaran_lahan") || "[]");
+let editId = null;
+
+const rupiah = n => new Intl.NumberFormat("id-ID", {
+  style:"currency", currency:"IDR", maximumFractionDigits:0
+}).format(n);
+
+function saveData(){
+  localStorage.setItem("pengeluaran_lahan", JSON.stringify(expenses));
+}
+
+function resetForm(){
+  document.getElementById("expenseForm").reset();
+  document.getElementById("date").value =
+    new Date().toISOString().slice(0,10);
+  editId = null;
+  document.getElementById("formTitle").textContent =
+    "+ Tambah Pengeluaran";
+  document.getElementById("saveBtn").textContent =
+    "Simpan Pengeluaran";
+}
+
+document.getElementById("expenseForm").addEventListener("submit",function(e){
+  e.preventDefault();
+
+  const item = {
+    id: editId || Date.now(),
+    place: document.getElementById("place").value.trim(),
+    date: document.getElementById("date").value,
+    category: document.getElementById("category").value,
+    amount: Number(document.getElementById("amount").value),
+    note: document.getElementById("note").value.trim()
+  };
+
+  if(!item.place || !item.date || item.amount <= 0) return;
+
+  if(editId){
+    expenses = expenses.map(x => x.id === editId ? item : x);
+  }else{
+    expenses.push(item);
+  }
+
+  saveData();
+  resetForm();
+  render();
+});
+
+function editExpense(id){
+  const x = expenses.find(item => item.id === id);
+  if(!x) return;
+
+  editId = id;
+  document.getElementById("place").value = x.place;
+  document.getElementById("date").value = x.date;
+  document.getElementById("category").value = x.category;
+  document.getElementById("amount").value = x.amount;
+  document.getElementById("note").value = x.note;
+
+  document.getElementById("formTitle").textContent =
+    "Edit Pengeluaran";
+  document.getElementById("saveBtn").textContent = "Simpan Perubahan";
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+
+function deleteExpense(id){
+  if(!confirm("Yakin ingin menghapus transaksi ini?")) return;
+  expenses = expenses.filter(x => x.id !== id);
+  saveData();
+  render();
+}
+
+function render(){
+  const selectedPlace = document.getElementById("filterPlace").value;
+  const selectedMonth = document.getElementById("filterMonth").value;
+
+  const filtered = expenses.filter(x =>
+    (!selectedPlace || x.place === selectedPlace) &&
+    (!selectedMonth || x.date.startsWith(selectedMonth))
+  ).sort((a,b) => b.date.localeCompare(a.date));
+
+  document.getElementById("total").textContent =
+    rupiah(filtered.reduce((sum,x) => sum + x.amount,0));
+  document.getElementById("jumlah").textContent = filtered.length;
+  document.getElementById("lokasi").textContent =
+    new Set(filtered.map(x => x.place)).size;
+
+  const list = document.getElementById("transactionList");
+  list.innerHTML = "";
+
+  filtered.forEach(x => {
+    const tr = document.createElement("tr");
+    const values = [x.date, x.place, x.category, rupiah(x.amount), x.note || "-"];
+
+    values.forEach((value,index) => {
+      const td = document.createElement("td");
+      td.textContent = value;
+      tr.appendChild(td);
+    });
+
+    const action = document.createElement("td");
+    const edit = document.createElement("button");
+    edit.textContent = "Edit";
+    edit.className = "secondary";
+    edit.onclick = () => editExpense(x.id);
+
+    const del = document.createElement("button");
+    del.textContent = "Hapus";
+    del.className = "danger";
+    del.style.marginLeft = "5px";
+    del.onclick = () => deleteExpense(x.id);
+
+    action.append(edit,del);
+    tr.appendChild(action);
+    list.appendChild(tr);
+  });
+
+  document.getElementById("empty").style.display =
+    filtered.length ? "none" : "block";
+
+  const placeFilter = document.getElementById("filterPlace");
+  const oldValue = placeFilter.value;
+  const places = [...new Set(expenses.map(x => x.place))].sort();
+
+  placeFilter.innerHTML = '<option value="">Semua Lokasi</option>';
+  places.forEach(p => {
+    const option = document.createElement("option");
+    option.value = p;
+    option.textContent = p;
+    placeFilter.appendChild(option);
+  });
+  placeFilter.value = places.includes(oldValue) ? oldValue : "";
+}
+
+function exportCSV(){
+  const rows = [
+    ["Tanggal","Lokasi","Kategori","Nominal","Keterangan"],
+    ...expenses.map(x => [x.date,x.place,x.category,x.amount,x.note])
+  ];
+
+  const csv = "\uFEFF" + rows.map(row =>
+    row.map(v => '"' + String(v).replace(/"/g,'""') + '"').join(",")
+  ).join("\n");
+
+  const blob = new Blob([csv],{type:"text/csv;charset=utf-8;"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "pengeluaran-lahan.csv";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+resetForm();
+render();
+</script>
+</body>
+</html>
