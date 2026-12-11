@@ -1,0 +1,168 @@
+const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
+const SUPABASE_URL = process.env.SUPABASE_URL;
+const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const ALLOWED_CHAT_ID = process.env.TELEGRAM_CHAT_ID;
+
+async function sendMessage(chatId, text) {
+  await fetch("https://api.telegram.org/bot" + BOT_TOKEN + "/sendMessage", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      chat_id: chatId,
+      text,
+      parse_mode: "HTML"
+    })
+  });
+}
+
+function today() {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Makassar",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+  }).format(new Date());
+}
+
+async function getExpenses(month) {
+ const start = month + "-01";
+  const next = new Date(start + "T00:00:00+08:00");
+  next.setMonth(next.getMonth() + 1);
+  const end = new Date(next.getTime() - 86400000)
+    .toISOString().slice(0, 10);
+
+  const url = ${SUPABASE_URL}/rest/v1/expenses?date=gte.${start}&date=lte.${end}&select=location,category,amount,date;
+
+  const response = await fetch(url, {
+    headers: {
+      apikey: SUPABASE_KEY,
+      Authorization: Bearer ${SUPABASE_KEY}
+    }
+  });
+
+  if (!response.ok) throw new Error("Gagal membaca database");
+  return response.json();
+}
+
+export default async function handler(req, res) {
+  if (req.method !== "POST") {
+    return res.status(200).send("Telegram bot aktif.");
+  }
+
+  try {
+    if (!BOT_TOKEN || !SUPABASE_URL || !SUPABASE_KEY) {
+      return res.status(500).send("Environment variables belum lengkap.");
+    }
+
+    const message = req.body?.message;
+    if (!message?.chat?.id || !message.text) {
+      return res.status(200).send("OK");
+    }
+
+    const chatId = String(message.chat.id);
+    const text = message.text.trim();
+
+    if (!ALLOWED_CHAT_ID) {
+      await sendMessage(chatId,
+        Chat ID Telegram kamu: <code>${chatId}</code>\n\nSimpan ID ini di Vercel sebagai TELEGRAM_CHAT_ID.);
+      return res.status(200).send("OK");
+    }
+
+    if (chatId !== String(ALLOWED_CHAT_ID)) {
+      return res.status(200).send("Unauthorized");
+    }
+
+    if (text === "/start") {
+      await sendMessage(chatId,
+        "Selamat datang di <b>Manajemen Pengeluaran Lahan</b>!\n\n" +
+        "Perintah:\n" +
+        "/tambah - Tambah pengeluaran\n" +
+        "/laporan - Laporan bulan ini\n" +
+        "/lokasi - Daftar lokasi\n" +
+        "/batal - Batalkan perintah");
+    }
+
+    else if (text.startsWith("/tambah")) {
+      const parts = text.replace(/^\/tambah\s*/, "").split("|").map(x => x.trim());
+
+      if (parts.length < 3 || !parts[0] || !parts[1] || !parts[2]) {
+        await sendMessage(chatId,
+          "Format tambah pengeluaran:\n\n" +
+          "<code>/tambah Balawang | Makan | 50000 | Makan siang</code>\n\n" +
+          "Urutan: Lokasi | Kategori | Nominal | Keterangan (opsional).");
+      } else {
+        const amount = Number(parts[2].replace(/[^\d]/g, ""));
+        if (!Number.isFinite(amount) || amount <= 0) {
+          await sendMessage(chatId, "Nominal tidak valid. Coba lagi.");
+        } else {
+          const response = await fetch(${SUPABASE_URL}/rest/v1/expenses, {
+            method: "POST",
+            headers: {
+              apikey: SUPABASE_KEY,
+              Authorization: Bearer ${SUPABASE_KEY},
+              "Content-Type": "application/json",
+              Prefer: "return=minimal"
+            },
+            body: JSON.stringify({
+              location: parts[0],
+              date: today(),
+              category: parts[1],
+              amount,
+              notes: parts[3] || ""
+            })
+          });
+
+          if (!response.ok) throw new Error("Gagal menyimpan pengeluaran");
+
+          await sendMessage(chatId,
+            Pengeluaran berhasil disimpan!\n\n +
+            Lokasi: ${parts[0]}\nKategori: ${parts[1]}\n +
+            Nominal: Rp${amount.toLocaleString("id-ID")}\nTanggal: ${today()});
+        }
+      }
+    }
+
+    else if (text === "/laporan") {
+      const month = today().slice(0, 7);
+      const rows = await getExpenses(month);
+      const total = rows.reduce((sum, x) => sum + Number(x.amount), 0);
+      const groups = {};
+
+      rows.forEach(x => {
+        groups[x.location] = (groups[x.location] || 0) + Number(x.amount);
+      });
+
+      let report = <b>LAPORAN PENGELUARAN ${month}</b>\n\n;
+      Object.keys(groups).sort().forEach(place => {
+        report += ${place}: Rp${groups[place].toLocaleString("id-ID")}\n;
+      });
+      report += \n<b>TOTAL: Rp${total.toLocaleString("id-ID")}</b>\n;
+      report += Jumlah transaksi: ${rows.length};
+
+      await sendMessage(chatId, report);
+    }
+
+    else if (text === "/lokasi") {
+      const rows = await getExpenses(today().slice(0, 7));
+      const places = [...new Set(rows.map(x => x.location))].sort();
+
+      await sendMessage(chatId,
+        places.length
+          ? "<b>Daftar lokasi bulan ini:</b>\n\n" + places.join("\n")
+          : "Belum ada lokasi tercatat bulan ini.");
+    }
+
+    else if (text === "/batal") {
+      await sendMessage(chatId, "Tidak ada proses yang sedang berjalan.");
+    }
+
+    else {
+      await sendMessage(chatId, "Perintah tidak dikenal. Ketik /start untuk melihat bantuan.");
+    }
+
+    return res.status(200).send("OK");
+  } catch (error) {
+    console.error(error);
+    return res.status(500).send("Terjadi kesalahan.");
+  }
+}
