@@ -249,13 +249,81 @@ export default async function handler(req, res) {
       );
     }
 
-    // PERINTAH TIDAK DIKENAL
-    else {
-      await sendMessage(
-        chatId,
-        "Perintah tidak dikenal. Ketik /start untuk melihat bantuan."
-      );
+    
+else if (!text.startsWith("/")) {
+  const lines = text
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(Boolean);
+
+  const location = lines[0]
+    .toLowerCase()
+    .replace(/\b[a-z]/g, letter => letter.toUpperCase());
+
+  const entries = lines.slice(1).map(line => {
+    const match = line.match(/^(.+?)\s+(\d+)(?:\s+(.+))?$/);
+
+    if (!match) return null;
+
+    return {
+      location,
+      date: today(),
+      category: match[1].trim(),
+      amount: Number(match[2]) * 1000,
+      notes: match[3] || ""
+    };
+  });
+
+  if (
+    !location ||
+    entries.length === 0 ||
+    entries.some(entry => !entry || entry.amount <= 0)
+  ) {
+    await sendMessage(
+      chatId,
+      "Format belum sesuai.\n\nContoh:\nBalawang\nRokok 30\nMakan 50\nMinyak 90"
+    );
+  } else {
+    const response = await fetch(
+      `${SUPABASE_URL}/rest/v1/expenses`,
+      {
+        method: "POST",
+        headers: {
+          apikey: SUPABASE_KEY,
+          Authorization: `Bearer ${SUPABASE_KEY}`,
+          "Content-Type": "application/json",
+          Prefer: "return=minimal"
+        },
+        body: JSON.stringify(entries)
+      }
+    );
+
+    if (!response.ok) {
+      const errorDetail = await response.text();
+      console.error("SUPABASE ERROR:", errorDetail);
+      throw new Error(`Gagal menyimpan: ${response.status}`);
     }
+
+    const total = entries.reduce(
+      (sum, entry) => sum + entry.amount, 0
+    );
+
+    await sendMessage(
+      chatId,
+      `Pengeluaran berhasil disimpan!\n\nLokasi: ${location}\n\n` +
+      entries.map(entry =>
+        `${entry.category}: Rp${entry.amount.toLocaleString("id-ID")}`
+      ).join("\n") +
+      `\n\nTOTAL: Rp${total.toLocaleString("id-ID")}`
+    );
+  }
+} else {
+  await sendMessage(
+    chatId,
+    "Perintah tidak dikenal. Ketik /start untuk melihat bantuan."
+  );
+}
+
 
     return res.status(200).send("OK");
 
