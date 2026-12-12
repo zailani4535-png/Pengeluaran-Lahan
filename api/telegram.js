@@ -169,9 +169,15 @@ export default async function handler(req, res) {
             }
           );
 
-          if (!response.ok) {
-            throw new Error("Gagal menyimpan pengeluaran");
-          }
+         if (!response.ok) {
+  const errorDetail = await response.text();
+
+  console.error("SUPABASE ERROR:", errorDetail);
+
+  throw new Error(
+    `Gagal menyimpan: ${response.status} - ${errorDetail}`
+  );
+}
 
           await sendMessage(
             chatId,
