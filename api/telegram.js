@@ -24,7 +24,7 @@ async function sendMessage(chatId, text) {
   const result = await response.json();
 
   if (!response.ok || !result.ok) {
-    throw new Error("Gagal mengirim pesan Telegram");
+   throw new Error(`Telegram API: ${result.description || response.status}`);
   }
 }
 
