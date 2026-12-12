@@ -297,26 +297,10 @@ export default async function handler(req, res) {
         0
       );
 
-      const groups = {};
-
-      rows.forEach(x => {
-        groups[x.location] =
-          (groups[x.location] || 0) + Number(x.amount);
-      });
-
-      let report =
-        `<b>LAPORAN PENGELUARAN ${month}</b>\n\n`;
-
-      Object.keys(groups).sort().forEach(place => {
-        report +=
-          `${place}: Rp${groups[place].toLocaleString("id-ID")}\n`;
-      });
-
-      report +=
-        `\n<b>TOTAL: Rp${total.toLocaleString("id-ID")}</b>\n`;
-
-      report += `Jumlah transaksi: ${rows.length}`;
-
+      const report =
+  `<b>LAPORAN ${month}</b>\n\n` +
+  `Total: Rp${total.toLocaleString("id-ID")}\n` +
+  `Jumlah transaksi: ${rows.length}`;
       await sendMessage(chatId, report);
     }
 
