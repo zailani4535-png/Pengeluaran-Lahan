@@ -114,6 +114,8 @@ export default async function handler(req, res) {
         "Perintah:\n" +
         "/tambah - Tambah pengeluaran\n" +
         "/laporan - Laporan bulan ini\n" +
+        "/riwayat - Riwayat\n" +
+"/hapus KODE - Hapus data\n" +
         "/lokasi - Daftar lokasi\n" +
         "/batal - Batalkan perintah"
       );
