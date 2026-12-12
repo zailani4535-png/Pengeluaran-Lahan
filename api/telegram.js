@@ -191,7 +191,65 @@ export default async function handler(req, res) {
       }
     }
 
-  // RIWAYAT TRANSAKSI
+  
+    // HAPUS TRANSAKSI
+    else if (text.startsWith("/hapus ")) {
+      const code = text.split(/\s+/)[1]?.trim().toLowerCase();
+
+      if (!code || !/^[0-9a-f]{8}$/.test(code)) {
+        await sendMessage(chatId, "Format: /hapus KODE\nContoh: /hapus 88fb2088");
+      } else {
+        const checkResponse = await fetch(
+          `${SUPABASE_URL}/rest/v1/expenses?select=id,location,category,amount`,
+          {
+            headers: {
+              apikey: SUPABASE_KEY,
+              Authorization: `Bearer ${SUPABASE_KEY}`
+            }
+          }
+        );
+
+        if (!checkResponse.ok) {
+          throw new Error("Gagal memeriksa transaksi");
+        }
+
+        const allRows = await checkResponse.json();
+        const matches = allRows.filter(item =>
+          item.id.toLowerCase().startsWith(code)
+        );
+
+        if (matches.length === 0) {
+          await sendMessage(chatId, "Kode transaksi tidak ditemukan.");
+        } else if (matches.length > 1) {
+          await sendMessage(chatId, "Kode tidak unik. Gunakan kode yang lebih lengkap.");
+        } else {
+          const item = matches[0];
+
+          const deleteResponse = await fetch(
+            `${SUPABASE_URL}/rest/v1/expenses?id=eq.${item.id}`,
+            {
+              method: "DELETE",
+              headers: {
+                apikey: SUPABASE_KEY,
+                Authorization: `Bearer ${SUPABASE_KEY}`,
+                Prefer: "return=minimal"
+              }
+            }
+          );
+
+          if (!deleteResponse.ok) {
+            throw new Error("Gagal menghapus transaksi");
+          }
+
+          await sendMessage(
+            chatId,
+            `Transaksi berhasil dihapus!\nLokasi: ${item.location}\nKategori: ${item.category}\nNominal: Rp${Number(item.amount).toLocaleString("id-ID")}`
+          );
+        }
+      }
+    }
+
+      // RIWAYAT TRANSAKSI
   else if (text === "/riwayat") {
     const response = await fetch(
       `${SUPABASE_URL}/rest/v1/expenses?select=id,date,location,category,amount,notes,created_at&order=created_at.desc&limit=10`,
