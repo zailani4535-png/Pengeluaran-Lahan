@@ -182,7 +182,7 @@ export default async function handler(req, res) {
           await sendMessage(
             chatId,
             `Pengeluaran berhasil disimpan!\n\n` +
-            `Lokasi: ${parts[0]}\n` +
+            `Lokasi: ${parts[0].trim().toLowerCase().replace(/\b[a-z]/g, letter => letter.toUpperCase())}\n` +
             `Kategori: ${parts[1]}\n` +
             `Nominal: Rp${amount.toLocaleString("id-ID")}\n` +
             `Tanggal: ${today()}`
