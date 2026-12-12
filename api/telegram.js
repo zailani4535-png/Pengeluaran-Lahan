@@ -31,12 +31,12 @@ async function getExpenses(month) {
   const end = new Date(next.getTime() - 86400000)
     .toISOString().slice(0, 10);
 
-  const url = ${SUPABASE_URL}/rest/v1/expenses?date=gte.${start}&date=lte.${end}&select=location,category,amount,date;
+  const url = `${SUPABASE_URL}/rest/v1/expenses?date=gte.${start}&date=lte.${end}&select=location,category,amount,date`;
 
   const response = await fetch(url, {
     headers: {
       apikey: SUPABASE_KEY,
-      Authorization: Bearer ${SUPABASE_KEY}
+    Authorization: `Bearer ${SUPABASE_KEY}`,
     }
   });
 
