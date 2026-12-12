@@ -95,11 +95,11 @@ export default async function handler(req, res) {
         if (!Number.isFinite(amount) || amount <= 0) {
           await sendMessage(chatId, "Nominal tidak valid. Coba lagi.");
         } else {
-          const response = await fetch(${SUPABASE_URL}/rest/v1/expenses, {
+          const response = await fetch(`${SUPABASE_URL}/rest/v1/expenses`, {
             method: "POST",
             headers: {
               apikey: SUPABASE_KEY,
-              Authorization: Bearer ${SUPABASE_KEY},
+              Authorization: `Bearer ${SUPABASE_KEY}`,
               "Content-Type": "application/json",
               Prefer: "return=minimal"
             },
