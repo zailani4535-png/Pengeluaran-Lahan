@@ -191,6 +191,42 @@ export default async function handler(req, res) {
       }
     }
 
+  // RIWAYAT TRANSAKSI
+  else if (text === "/riwayat") {
+    const response = await fetch(
+      `${SUPABASE_URL}/rest/v1/expenses?select=id,date,location,category,amount,notes,created_at&order=created_at.desc&limit=10`,
+      {
+        headers: {
+          apikey: SUPABASE_KEY,
+          Authorization: `Bearer ${SUPABASE_KEY}`
+        }
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error("Gagal membaca riwayat transaksi");
+    }
+
+    const rows = await response.json();
+
+    if (rows.length === 0) {
+      await sendMessage(chatId, "Belum ada transaksi.");
+    } else {
+      const history = rows.map((item, index) =>
+        `${index + 1}. Kode: ${item.id.slice(0, 8)}\n` +
+        `Tanggal: ${item.date}\n` +
+        `Lokasi: ${item.location}\n` +
+        `Kategori: ${item.category}\n` +
+        `Nominal: Rp${Number(item.amount).toLocaleString("id-ID")}`
+      ).join("\n\n");
+
+      await sendMessage(
+        chatId,
+        `<b>10 TRANSAKSI TERAKHIR</b>\n\n${history}`
+      );
+    }
+  }
+
     // LAPORAN BULANAN
     else if (text === "/laporan") {
       const month = today().slice(0, 7);
