@@ -160,7 +160,7 @@ export default async function handler(req, res) {
                 Prefer: "return=minimal"
               },
               body: JSON.stringify({
-                location: parts[0],
+                location: parts[0].trim().toLowerCase().replace(/\b[a-z]/g, letter => letter.toUpperCase()),
                 date: today(),
                 category: parts[1],
                 amount,
