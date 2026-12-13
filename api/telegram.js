@@ -1,4 +1,3 @@
-
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -24,7 +23,7 @@ async function sendMessage(chatId, text) {
   const result = await response.json();
 
   if (!response.ok || !result.ok) {
-   throw new Error(`Telegram API: ${result.description || response.status}`);
+    throw new Error(`Telegram API: ${result.description || response.status}`);
   }
 }
 
@@ -115,7 +114,10 @@ export default async function handler(req, res) {
         "/tambah - Tambah pengeluaran\n" +
         "/laporan - Laporan bulan ini\n" +
         "/riwayat - Riwayat\n" +
-"/hapus KODE - Hapus data\n" +
+        "/hapus KODE - Hapus data terpilih\n" +
+        "/hapus-lokasi NAMA - Cari berdasarkan lokasi\n" +
+        "/hapus-tanggal DD/MM/YYYY - Cari berdasarkan tanggal\n" +
+        "/hapus-kategori NAMA - Cari berdasarkan kategori\n" +
         "/lokasi - Daftar lokasi\n" +
         "/batal - Batalkan perintah"
       );
@@ -171,15 +173,15 @@ export default async function handler(req, res) {
             }
           );
 
-         if (!response.ok) {
-  const errorDetail = await response.text();
+          if (!response.ok) {
+            const errorDetail = await response.text();
 
-  console.error("SUPABASE ERROR:", errorDetail);
+            console.error("SUPABASE ERROR:", errorDetail);
 
-  throw new Error(
-    `Gagal menyimpan: ${response.status} - ${errorDetail}`
-  );
-}
+            throw new Error(
+              `Gagal menyimpan: ${response.status} - ${errorDetail}`
+            );
+          }
 
           await sendMessage(
             chatId,
@@ -193,78 +195,99 @@ export default async function handler(req, res) {
       }
     }
 
-  
-   
-  // HAPUS BERDASARKAN TANGGAL + KATEGORI
-  else if (text.startsWith("/hapus-tanggal ")) {
-    const parts = text.trim().split(/\s+/);
-    const dateMatch = parts[1]?.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-    const category = parts.slice(2).join(" ").trim();
+    // CARI TRANSAKSI UNTUK DIHAPUS BERDASARKAN LOKASI / TANGGAL / KATEGORI
+    else if (
+      text.startsWith("/hapus-lokasi") ||
+      text.startsWith("/hapus-tanggal-kategori") ||
+      text.startsWith("/hapus-tanggal") ||
+      text.startsWith("/hapus-kategori")
+    ) {
+      const parts = text.trim().split(/\s+/);
+      const command = parts[0];
+      const value = parts.slice(1).join(" ").trim();
 
-    if (!dateMatch || !category) {
-      await sendMessage(chatId, "Format: /hapus-tanggal DD/MM/YYYY Kategori\nContoh: /hapus-tanggal 12/12/2026 Rokok");
-    } else {
-      const selectedDate = `${dateMatch[3]}-${dateMatch[2].padStart(2, "0")}-${dateMatch[1].padStart(2, "0")}`;
-
-      const checkResponse = await fetch(
-        `${SUPABASE_URL}/rest/v1/expenses?select=id,date,location,category,amount`,
-        {
-          headers: {
-            apikey: SUPABASE_KEY,
-            Authorization: `Bearer ${SUPABASE_KEY}`
-          }
-        }
-      );
-
-      if (!checkResponse.ok) {
-        throw new Error("Gagal memeriksa transaksi");
-      }
-
-      const allRows = await checkResponse.json();
-      const matches = allRows.filter(item =>
-        item.date === selectedDate &&
-        item.category.trim().toLowerCase() === category.toLowerCase()
-      );
-
-      if (matches.length === 0) {
-        await sendMessage(chatId, "Transaksi dengan tanggal dan kategori tersebut tidak ditemukan.");
-      } else if (matches.length > 1) {
+      if (!value) {
         await sendMessage(
           chatId,
-          "Ditemukan beberapa transaksi. Tidak ada yang dihapus.\n\n" +
-          matches.map(item =>
-            `Kode: ${item.id.slice(0, 8)}\nLokasi: ${item.location}\nNominal: Rp${Number(item.amount).toLocaleString("id-ID")}`
-          ).join("\n\n") +
-          "\n\nGunakan /hapus KODE untuk memilih transaksi."
+          "Format perintah:\n/hapus-lokasi Balawang\n/hapus-tanggal 12/12/2026\n/hapus-kategori Rokok\n/hapus-tanggal-kategori 12/12/2026 Rokok"
         );
       } else {
-        const item = matches[0];
+        let selectedDate = null;
+        let category = null;
+        let validSearch = true;
 
-        const deleteResponse = await fetch(
-          `${SUPABASE_URL}/rest/v1/expenses?id=eq.${item.id}`,
-          {
-            method: "DELETE",
-            headers: {
-              apikey: SUPABASE_KEY,
-              Authorization: `Bearer ${SUPABASE_KEY}`,
-              Prefer: "return=minimal"
+        if (command === "/hapus-tanggal" || command === "/hapus-tanggal-kategori") {
+          const dateMatch = parts[1]?.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+
+          if (!dateMatch) {
+            await sendMessage(chatId, "Format tanggal: /hapus-tanggal DD/MM/YYYY");
+            validSearch = false;
+          } else {
+            selectedDate = `${dateMatch[3]}-${dateMatch[2].padStart(2, "0")}-${dateMatch[1].padStart(2, "0")}`;
+
+            if (command === "/hapus-tanggal-kategori") {
+              category = parts.slice(2).join(" ").trim();
+
+              if (!category) {
+                await sendMessage(chatId, "Format: /hapus-tanggal-kategori DD/MM/YYYY Kategori");
+                validSearch = false;
+              }
             }
           }
-        );
-
-        if (!deleteResponse.ok) {
-          throw new Error("Gagal menghapus transaksi");
         }
 
-        await sendMessage(
-          chatId,
-          `Transaksi berhasil dihapus!\nTanggal: ${item.date}\nLokasi: ${item.location}\nKategori: ${item.category}\nNominal: Rp${Number(item.amount).toLocaleString("id-ID")}`
-        );
+        if (validSearch) {
+          const checkResponse = await fetch(
+            `${SUPABASE_URL}/rest/v1/expenses?select=id,date,location,category,amount`,
+            {
+              headers: {
+                apikey: SUPABASE_KEY,
+                Authorization: `Bearer ${SUPABASE_KEY}`
+              }
+            }
+          );
+
+          if (!checkResponse.ok) {
+            throw new Error("Gagal memeriksa transaksi");
+          }
+
+          const allRows = await checkResponse.json();
+          let matches = allRows;
+
+          if (command === "/hapus-lokasi") {
+            matches = allRows.filter(item =>
+              item.location.trim().toLowerCase() === value.toLowerCase()
+            );
+          } else if (command === "/hapus-tanggal") {
+            matches = allRows.filter(item => item.date === selectedDate);
+          } else if (command === "/hapus-kategori") {
+            matches = allRows.filter(item =>
+              item.category.trim().toLowerCase() === value.toLowerCase()
+            );
+          } else if (command === "/hapus-tanggal-kategori") {
+            matches = allRows.filter(item =>
+              item.date === selectedDate &&
+              item.category.trim().toLowerCase() === category.toLowerCase()
+            );
+          }
+
+          if (matches.length === 0) {
+            await sendMessage(chatId, "Tidak ada transaksi yang cocok.");
+          } else {
+            await sendMessage(
+              chatId,
+              `Ditemukan ${matches.length} transaksi. Belum ada yang dihapus.\n\n` +
+              matches.map(item =>
+                `Kode: ${item.id.slice(0, 8)}\nTanggal: ${item.date}\nLokasi: ${item.location}\nKategori: ${item.category}\nNominal: Rp${Number(item.amount).toLocaleString("id-ID")}`
+              ).join("\n\n") +
+              "\n\nUntuk menghapus transaksi tertentu, kirim /hapus KODE."
+            );
+          }
+        }
       }
     }
-  }
 
-      // HAPUS TRANSAKSI
+    // HAPUS TRANSAKSI
     else if (text.startsWith("/hapus ")) {
       const code = text.split(/\s+/)[1]?.trim().toLowerCase();
 
@@ -321,41 +344,41 @@ export default async function handler(req, res) {
       }
     }
 
-      // RIWAYAT TRANSAKSI
-  else if (text === "/riwayat") {
-    const response = await fetch(
-      `${SUPABASE_URL}/rest/v1/expenses?select=id,date,location,category,amount,notes,created_at&order=created_at.desc&limit=10`,
-      {
-        headers: {
-          apikey: SUPABASE_KEY,
-          Authorization: `Bearer ${SUPABASE_KEY}`
+    // RIWAYAT TRANSAKSI
+    else if (text === "/riwayat") {
+      const response = await fetch(
+        `${SUPABASE_URL}/rest/v1/expenses?select=id,date,location,category,amount,notes,created_at&order=created_at.desc&limit=10`,
+        {
+          headers: {
+            apikey: SUPABASE_KEY,
+            Authorization: `Bearer ${SUPABASE_KEY}`
+          }
         }
-      }
-    );
-
-    if (!response.ok) {
-      throw new Error("Gagal membaca riwayat transaksi");
-    }
-
-    const rows = await response.json();
-
-    if (rows.length === 0) {
-      await sendMessage(chatId, "Belum ada transaksi.");
-    } else {
-      const history = rows.map((item, index) =>
-        `${index + 1}. Kode: ${item.id.slice(0, 8)}\n` +
-        `Tanggal: ${item.date}\n` +
-        `Lokasi: ${item.location}\n` +
-        `Kategori: ${item.category}\n` +
-        `Nominal: Rp${Number(item.amount).toLocaleString("id-ID")}`
-      ).join("\n\n");
-
-      await sendMessage(
-        chatId,
-        `<b>10 TRANSAKSI TERAKHIR</b>\n\n${history}`
       );
+
+      if (!response.ok) {
+        throw new Error("Gagal membaca riwayat transaksi");
+      }
+
+      const rows = await response.json();
+
+      if (rows.length === 0) {
+        await sendMessage(chatId, "Belum ada transaksi.");
+      } else {
+        const history = rows.map((item, index) =>
+          `${index + 1}. Kode: ${item.id.slice(0, 8)}\n` +
+          `Tanggal: ${item.date}\n` +
+          `Lokasi: ${item.location}\n` +
+          `Kategori: ${item.category}\n` +
+          `Nominal: Rp${Number(item.amount).toLocaleString("id-ID")}`
+        ).join("\n\n");
+
+        await sendMessage(
+          chatId,
+          `<b>10 TRANSAKSI TERAKHIR</b>\n\n${history}`
+        );
+      }
     }
-  }
 
     // LAPORAN BULANAN
     else if (text === "/laporan") {
@@ -368,9 +391,10 @@ export default async function handler(req, res) {
       );
 
       const report =
-  `<b>LAPORAN ${month}</b>\n\n` +
-  `Total: Rp${total.toLocaleString("id-ID")}\n` +
-  `Jumlah transaksi: ${rows.length}`;
+        `<b>LAPORAN ${month}</b>\n\n` +
+        `Total: Rp${total.toLocaleString("id-ID")}\n` +
+        `Jumlah transaksi: ${rows.length}`;
+
       await sendMessage(chatId, report);
     }
 
@@ -399,98 +423,95 @@ export default async function handler(req, res) {
       );
     }
 
-    
-else if (!text.startsWith("/")) {
-  const lines = text
-    .split(/\r?\n/)
-    .map(line => line.trim())
-    .filter(Boolean);
+    // TAMBAH PENGELUARAN DENGAN FORMAT TEKS BIASA
+    else if (!text.startsWith("/")) {
+      const lines = text
+        .split(/\r?\n/)
+        .map(line => line.trim())
+        .filter(Boolean);
 
-  const location = lines[0]
-    .toLowerCase()
-    .replace(/\b[a-z]/g, letter => letter.toUpperCase());
+      const location = lines[0]
+        .toLowerCase()
+        .replace(/\b[a-z]/g, letter => letter.toUpperCase());
 
-  
-let selectedDate = today();
-let expenseLines = lines.slice(1);
+      let selectedDate = today();
+      let expenseLines = lines.slice(1);
 
-if (expenseLines[0]?.toLowerCase().startsWith("tanggal:")) {
-  const dateText = expenseLines.shift().split(":")[1].trim();
-  const matchDate = dateText.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+      if (expenseLines[0]?.toLowerCase().startsWith("tanggal:")) {
+        const dateText = expenseLines.shift().split(":")[1].trim();
+        const matchDate = dateText.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
 
-  if (!matchDate) {
-    await sendMessage(chatId, "Format tanggal salah. Gunakan DD/MM/YYYY.");
-    return res.status(200).send("OK");
-  }
+        if (!matchDate) {
+          await sendMessage(chatId, "Format tanggal salah. Gunakan DD/MM/YYYY.");
+          return res.status(200).send("OK");
+        }
 
-  selectedDate = `${matchDate[3]}-${matchDate[2].padStart(2, "0")}-${matchDate[1].padStart(2, "0")}`;
-}
-
-const entries = expenseLines.map(line => {
-  const match = line.match(/^(.+?)\s+(\d+)(?:\s+(.+))?$/);
-
-  if (!match) return null;
-
-  return {
-    location,
-    date: selectedDate,
-    category: match[1].trim(),
-    amount: Number(match[2]) * 1000,
-    notes: match[3] || ""
-  };
-});
-
-
-  if (
-    !location ||
-    entries.length === 0 ||
-    entries.some(entry => !entry || entry.amount <= 0)
-  ) {
-    await sendMessage(
-      chatId,
-      "Format belum sesuai.\n\nContoh:\nBalawang\nRokok 30\nMakan 50\nMinyak 90"
-    );
-  } else {
-    const response = await fetch(
-      `${SUPABASE_URL}/rest/v1/expenses`,
-      {
-        method: "POST",
-        headers: {
-          apikey: SUPABASE_KEY,
-          Authorization: `Bearer ${SUPABASE_KEY}`,
-          "Content-Type": "application/json",
-          Prefer: "return=minimal"
-        },
-        body: JSON.stringify(entries)
+        selectedDate = `${matchDate[3]}-${matchDate[2].padStart(2, "0")}-${matchDate[1].padStart(2, "0")}`;
       }
-    );
 
-    if (!response.ok) {
-      const errorDetail = await response.text();
-      console.error("SUPABASE ERROR:", errorDetail);
-      throw new Error(`Gagal menyimpan: ${response.status}`);
+      const entries = expenseLines.map(line => {
+        const match = line.match(/^(.+?)\s+(\d+)(?:\s+(.+))?$/);
+
+        if (!match) return null;
+
+        return {
+          location,
+          date: selectedDate,
+          category: match[1].trim(),
+          amount: Number(match[2]) * 1000,
+          notes: match[3] || ""
+        };
+      });
+
+      if (
+        !location ||
+        entries.length === 0 ||
+        entries.some(entry => !entry || entry.amount <= 0)
+      ) {
+        await sendMessage(
+          chatId,
+          "Format belum sesuai.\n\nContoh:\nBalawang\nRokok 30\nMakan 50\nMinyak 90"
+        );
+      } else {
+        const response = await fetch(
+          `${SUPABASE_URL}/rest/v1/expenses`,
+          {
+            method: "POST",
+            headers: {
+              apikey: SUPABASE_KEY,
+              Authorization: `Bearer ${SUPABASE_KEY}`,
+              "Content-Type": "application/json",
+              Prefer: "return=minimal"
+            },
+            body: JSON.stringify(entries)
+          }
+        );
+
+        if (!response.ok) {
+          const errorDetail = await response.text();
+          console.error("SUPABASE ERROR:", errorDetail);
+          throw new Error(`Gagal menyimpan: ${response.status}`);
+        }
+
+        const total = entries.reduce(
+          (sum, entry) => sum + entry.amount, 0
+        );
+
+        await sendMessage(
+          chatId,
+          `Pengeluaran berhasil disimpan!\n\nLokasi: ${location}\n\n` +
+          entries.map(entry =>
+            `${entry.category}: Rp${entry.amount.toLocaleString("id-ID")}`
+          ).join("\n") +
+          `\n\nTOTAL: Rp${total.toLocaleString("id-ID")}`
+        );
+      }
+    } else {
+      await sendMessage(
+        chatId,
+        "Perintah tidak dikenal. Ketik /start untuk melihat bantuan."
+      );
     }
-
-    const total = entries.reduce(
-      (sum, entry) => sum + entry.amount, 0
-    );
-
-    await sendMessage(
-      chatId,
-      `Pengeluaran berhasil disimpan!\n\nLokasi: ${location}\n\n` +
-      entries.map(entry =>
-        `${entry.category}: Rp${entry.amount.toLocaleString("id-ID")}`
-      ).join("\n") +
-      `\n\nTOTAL: Rp${total.toLocaleString("id-ID")}`
-    );
-  }
-} else {
-  await sendMessage(
-    chatId,
-    "Perintah tidak dikenal. Ketik /start untuk melihat bantuan."
-  );
-}
-
 
     return res.status(200).send("OK");
 
