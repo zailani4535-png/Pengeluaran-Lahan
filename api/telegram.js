@@ -1,10 +1,11 @@
+
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const ALLOWED_CHAT_ID = process.env.TELEGRAM_CHAT_ID;
 
 // Mengirim pesan ke Telegram
-async function sendMessage(chatId, text) {
+async function sendMessage(chatId, text, extra = {}) {
   const response = await fetch(
     `https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`,
     {
@@ -15,7 +16,8 @@ async function sendMessage(chatId, text) {
       body: JSON.stringify({
         chat_id: chatId,
         text,
-        parse_mode: "HTML"
+        parse_mode: "HTML",
+        ...extra
       })
     }
   );
@@ -80,6 +82,79 @@ export default async function handler(req, res) {
       );
     }
 
+    // MENANGANI TOMBOL KONFIRMASI / BATAL
+    const callbackQuery = req.body?.callback_query;
+
+    if (callbackQuery) {
+      const callbackChatId = String(callbackQuery.message?.chat?.id || "");
+      const callbackData = callbackQuery.data || "";
+
+      if (!callbackChatId || callbackChatId !== String(ALLOWED_CHAT_ID)) {
+        return res.status(200).send("Unauthorized");
+      }
+
+      await fetch(
+        `https://api.telegram.org/bot${BOT_TOKEN}/answerCallbackQuery`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ callback_query_id: callbackQuery.id })
+        }
+      );
+
+      // Hilangkan tombol setelah dipilih agar tidak bisa ditekan ulang.
+      if (callbackQuery.message?.message_id) {
+        await fetch(
+          `https://api.telegram.org/bot${BOT_TOKEN}/editMessageReplyMarkup`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              chat_id: callbackChatId,
+              message_id: callbackQuery.message.message_id,
+              reply_markup: { inline_keyboard: [] }
+            })
+          }
+        );
+      }
+
+      if (callbackData.startsWith("confirm_delete:")) {
+        const id = callbackData.slice("confirm_delete:".length);
+
+        const deleteResponse = await fetch(
+          `${SUPABASE_URL}/rest/v1/expenses?id=eq.${encodeURIComponent(id)}&select=id,date,location,category,amount`,
+          {
+            method: "DELETE",
+            headers: {
+              apikey: SUPABASE_KEY,
+              Authorization: `Bearer ${SUPABASE_KEY}`,
+              Prefer: "return=representation"
+            }
+          }
+        );
+
+        if (!deleteResponse.ok) {
+          throw new Error("Gagal menghapus transaksi");
+        }
+
+        const deletedRows = await deleteResponse.json();
+
+        if (deletedRows.length === 0) {
+          await sendMessage(callbackChatId, "Transaksi tidak ditemukan atau sudah pernah dihapus.");
+        } else {
+          const item = deletedRows[0];
+          await sendMessage(
+            callbackChatId,
+            `Transaksi berhasil dihapus!\nTanggal: ${item.date}\nLokasi: ${item.location}\nKategori: ${item.category}\nNominal: Rp${Number(item.amount).toLocaleString("id-ID")}`
+          );
+        }
+      } else if (callbackData.startsWith("cancel_delete:")) {
+        await sendMessage(callbackChatId, "Penghapusan dibatalkan. Data tetap tersimpan.");
+      }
+
+      return res.status(200).send("OK");
+    }
+
     const message = req.body?.message;
 
     if (!message?.chat?.id || !message.text) {
@@ -114,7 +189,7 @@ export default async function handler(req, res) {
         "/tambah - Tambah pengeluaran\n" +
         "/laporan - Laporan bulan ini\n" +
         "/riwayat - Riwayat\n" +
-        "/hapus KODE - Hapus data terpilih\n" +
+        "/hapus KODE - Minta konfirmasi hapus\n" +
         "/hapus-lokasi NAMA - Cari berdasarkan lokasi\n" +
         "/hapus-tanggal DD/MM/YYYY - Cari berdasarkan tanggal\n" +
         "/hapus-kategori NAMA - Cari berdasarkan kategori\n" +
@@ -274,20 +349,25 @@ export default async function handler(req, res) {
           if (matches.length === 0) {
             await sendMessage(chatId, "Tidak ada transaksi yang cocok.");
           } else {
+            const result = matches.map((item, index) =>
+              `${index + 1}. KODE: <code>${item.id}</code>\n` +
+              `Tanggal: ${item.date}\n` +
+              `Lokasi: ${item.location}\n` +
+              `Kategori: ${item.category}\n` +
+              `Nominal: Rp${Number(item.amount).toLocaleString("id-ID")}`
+            ).join("\n\n");
+
             await sendMessage(
               chatId,
-              `Ditemukan ${matches.length} transaksi. Belum ada yang dihapus.\n\n` +
-              matches.map(item =>
-                `Kode: ${item.id.slice(0, 8)}\nTanggal: ${item.date}\nLokasi: ${item.location}\nKategori: ${item.category}\nNominal: Rp${Number(item.amount).toLocaleString("id-ID")}`
-              ).join("\n\n") +
-              "\n\nUntuk menghapus transaksi tertentu, kirim /hapus KODE."
+              `Ditemukan ${matches.length} transaksi:\n\n${result}\n\n` +
+              "Untuk menghapus salah satu, kirim /hapus KODE."
             );
           }
         }
       }
     }
 
-    // HAPUS TRANSAKSI
+    // HAPUS TRANSAKSI DENGAN KONFIRMASI
     else if (text.startsWith("/hapus ")) {
       const code = text.split(/\s+/)[1]?.trim().toLowerCase();
 
@@ -295,7 +375,7 @@ export default async function handler(req, res) {
         await sendMessage(chatId, "Format: /hapus KODE\nContoh: /hapus 88fb2088");
       } else {
         const checkResponse = await fetch(
-          `${SUPABASE_URL}/rest/v1/expenses?select=id,location,category,amount`,
+          `${SUPABASE_URL}/rest/v1/expenses?select=id,date,location,category,amount`,
           {
             headers: {
               apikey: SUPABASE_KEY,
@@ -320,25 +400,28 @@ export default async function handler(req, res) {
         } else {
           const item = matches[0];
 
-          const deleteResponse = await fetch(
-            `${SUPABASE_URL}/rest/v1/expenses?id=eq.${item.id}`,
-            {
-              method: "DELETE",
-              headers: {
-                apikey: SUPABASE_KEY,
-                Authorization: `Bearer ${SUPABASE_KEY}`,
-                Prefer: "return=minimal"
-              }
-            }
-          );
-
-          if (!deleteResponse.ok) {
-            throw new Error("Gagal menghapus transaksi");
-          }
-
           await sendMessage(
             chatId,
-            `Transaksi berhasil dihapus!\nLokasi: ${item.location}\nKategori: ${item.category}\nNominal: Rp${Number(item.amount).toLocaleString("id-ID")}`
+            `<b>Konfirmasi Penghapusan</b>\n\n` +
+            `Tanggal: ${item.date}\n` +
+            `Lokasi: ${item.location}\n` +
+            `Kategori: ${item.category}\n` +
+            `Nominal: Rp${Number(item.amount).toLocaleString("id-ID")}\n\n` +
+            `Yakin ingin menghapus transaksi ini?`,
+            {
+              reply_markup: {
+                inline_keyboard: [[
+                  {
+                    text: "✅ Ya, hapus",
+                    callback_data: `confirm_delete:${item.id}`
+                  },
+                  {
+                    text: "❌ Batal",
+                    callback_data: `cancel_delete:${item.id}`
+                  }
+                ]]
+              }
+            }
           );
         }
       }
@@ -419,7 +502,7 @@ export default async function handler(req, res) {
     else if (text === "/batal") {
       await sendMessage(
         chatId,
-        "Tidak ada proses yang sedang berjalan."
+        "Untuk membatalkan penghapusan, tekan tombol Batal pada pesan konfirmasi."
       );
     }
 
