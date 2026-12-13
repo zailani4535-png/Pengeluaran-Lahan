@@ -194,7 +194,77 @@ export default async function handler(req, res) {
     }
 
   
-    // HAPUS TRANSAKSI
+   
+  // HAPUS BERDASARKAN TANGGAL + KATEGORI
+  else if (text.startsWith("/hapus-tanggal ")) {
+    const parts = text.trim().split(/\s+/);
+    const dateMatch = parts[1]?.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    const category = parts.slice(2).join(" ").trim();
+
+    if (!dateMatch || !category) {
+      await sendMessage(chatId, "Format: /hapus-tanggal DD/MM/YYYY Kategori\nContoh: /hapus-tanggal 12/12/2026 Rokok");
+    } else {
+      const selectedDate = `${dateMatch[3]}-${dateMatch[2].padStart(2, "0")}-${dateMatch[1].padStart(2, "0")}`;
+
+      const checkResponse = await fetch(
+        `${SUPABASE_URL}/rest/v1/expenses?select=id,date,location,category,amount`,
+        {
+          headers: {
+            apikey: SUPABASE_KEY,
+            Authorization: `Bearer ${SUPABASE_KEY}`
+          }
+        }
+      );
+
+      if (!checkResponse.ok) {
+        throw new Error("Gagal memeriksa transaksi");
+      }
+
+      const allRows = await checkResponse.json();
+      const matches = allRows.filter(item =>
+        item.date === selectedDate &&
+        item.category.trim().toLowerCase() === category.toLowerCase()
+      );
+
+      if (matches.length === 0) {
+        await sendMessage(chatId, "Transaksi dengan tanggal dan kategori tersebut tidak ditemukan.");
+      } else if (matches.length > 1) {
+        await sendMessage(
+          chatId,
+          "Ditemukan beberapa transaksi. Tidak ada yang dihapus.\n\n" +
+          matches.map(item =>
+            `Kode: ${item.id.slice(0, 8)}\nLokasi: ${item.location}\nNominal: Rp${Number(item.amount).toLocaleString("id-ID")}`
+          ).join("\n\n") +
+          "\n\nGunakan /hapus KODE untuk memilih transaksi."
+        );
+      } else {
+        const item = matches[0];
+
+        const deleteResponse = await fetch(
+          `${SUPABASE_URL}/rest/v1/expenses?id=eq.${item.id}`,
+          {
+            method: "DELETE",
+            headers: {
+              apikey: SUPABASE_KEY,
+              Authorization: `Bearer ${SUPABASE_KEY}`,
+              Prefer: "return=minimal"
+            }
+          }
+        );
+
+        if (!deleteResponse.ok) {
+          throw new Error("Gagal menghapus transaksi");
+        }
+
+        await sendMessage(
+          chatId,
+          `Transaksi berhasil dihapus!\nTanggal: ${item.date}\nLokasi: ${item.location}\nKategori: ${item.category}\nNominal: Rp${Number(item.amount).toLocaleString("id-ID")}`
+        );
+      }
+    }
+  }
+
+      // HAPUS TRANSAKSI
     else if (text.startsWith("/hapus ")) {
       const code = text.split(/\s+/)[1]?.trim().toLowerCase();
 
