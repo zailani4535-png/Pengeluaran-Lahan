@@ -340,19 +340,36 @@ else if (!text.startsWith("/")) {
     .toLowerCase()
     .replace(/\b[a-z]/g, letter => letter.toUpperCase());
 
-  const entries = lines.slice(1).map(line => {
-    const match = line.match(/^(.+?)\s+(\d+)(?:\s+(.+))?$/);
+  
+let selectedDate = today();
+let expenseLines = lines.slice(1);
 
-    if (!match) return null;
+if (expenseLines[0]?.toLowerCase().startsWith("tanggal:")) {
+  const dateText = expenseLines.shift().split(":")[1].trim();
+  const matchDate = dateText.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
 
-    return {
-      location,
-      date: today(),
-      category: match[1].trim(),
-      amount: Number(match[2]) * 1000,
-      notes: match[3] || ""
-    };
-  });
+  if (!matchDate) {
+    await sendMessage(chatId, "Format tanggal salah. Gunakan DD/MM/YYYY.");
+    return res.status(200).send("OK");
+  }
+
+  selectedDate = `${matchDate[3]}-${matchDate[2].padStart(2, "0")}-${matchDate[1].padStart(2, "0")}`;
+}
+
+const entries = expenseLines.map(line => {
+  const match = line.match(/^(.+?)\s+(\d+)(?:\s+(.+))?$/);
+
+  if (!match) return null;
+
+  return {
+    location,
+    date: selectedDate,
+    category: match[1].trim(),
+    amount: Number(match[2]) * 1000,
+    notes: match[3] || ""
+  };
+});
+
 
   if (
     !location ||
